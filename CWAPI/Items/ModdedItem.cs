@@ -115,8 +115,7 @@ public abstract class ModdedItem : Item
         {
             if(itemType.IsSubclassOf(typeof(ModdedItem)))
             {
-                ModdedItem item = ItemUtils.ModdedItems.FirstOrDefault(item => item.GetType() == itemType);
-                __result = item.IsUnlocked;
+                __result = true;
             }
         }
     }

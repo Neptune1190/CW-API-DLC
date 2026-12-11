@@ -23,9 +23,14 @@ public static class ItemUtils
 
         ModdedItems = new List<ModdedItem>();
 
-        foreach (Assembly pluginAssembly in Plugin.loadedPlugins.Values.Select(info => info.Instance.GetType().Assembly))
+        foreach (Assembly pluginAssembly in Plugin.loadedPlugins.Values
+                     .Where(info => info.Instance != null)
+                     .Select(info => info.Instance.GetType().Assembly)
+                     .Distinct())
         {
-            List<System.Type> itemTypes = pluginAssembly.GetTypes().Where(t => t.IsSubclassOf(typeof(ModdedItem))).ToList();
+            List<System.Type> itemTypes = pluginAssembly.GetTypes()
+                .Where(type => type.IsClass && !type.IsAbstract && type.IsSubclassOf(typeof(ModdedItem)))
+                .ToList();
 
             foreach (System.Type itemType in itemTypes)
             {
@@ -40,7 +45,10 @@ public static class ItemUtils
             Log.LogWarning("No Modded Items Found");
 
         FullItemsList = new List<Item>(ModdedItems);
-        FullItemsList.AddRange(Assembly.GetAssembly(typeof(Item)).GetTypes().Where(t => t.IsClass && t.IsSubclassOf(typeof(Item))).Select(item => (Item)System.Activator.CreateInstance(item)));
+        FullItemsList.AddRange(
+            Assembly.GetAssembly(typeof(Item)).GetTypes()
+                .Where(type => type.IsClass && !type.IsAbstract && type.IsSubclassOf(typeof(Item)))
+                .Select(item => (Item)System.Activator.CreateInstance(item)));
     }
 
     /// Adding an item automatically adds it to the collection
@@ -106,13 +114,13 @@ public static class ItemUtils
     [HarmonyPatch(typeof(ItemPools), "AddItemsToPools", new System.Type[] { typeof(List<System.Type>) })]
     public static class AddItemsToPools_Patch
     {
-        public static void Prefix(ref List<System.Type> itemTypes, ref List<System.Type> ____unlockedItemsTypes, ref List<System.Type> ____lockedItems)
+        public static void Prefix(ref List<System.Type> itemTypes, ref List<System.Type> ____unlockedItemsTypes)
         {
             foreach (ModdedItem item in ModdedItems)
             {
                 try
                 {
-                    Sprite sprite = item.GetCurrentSprite();
+                    item.GetCurrentSprite();
                 }
                 catch (System.Exception e)
                 {
@@ -120,17 +128,17 @@ public static class ItemUtils
                     Log.LogError(e);
                 }
 
-                if (GameStatics.IsUnlockRequired(item.GetType()))
-                {
-                    ____lockedItems.Add(item.GetType());
-                }
-                else
-                {
-                    ____unlockedItemsTypes.Add(item.GetType());
-                }
-            }
+                System.Type itemType = item.GetType();
+                ____unlockedItemsTypes.RemoveAll(unlockedItemType => unlockedItemType == itemType);
 
-            itemTypes.AddRange(ModdedItems.Select(item => item.GetType()));
+                if (item.IsUnlocked)
+                {
+                    ____unlockedItemsTypes.Add(itemType);
+                }
+
+                if (!itemTypes.Contains(itemType))
+                    itemTypes.Add(itemType);
+            }
         }
 
     }
